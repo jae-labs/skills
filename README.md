@@ -202,10 +202,6 @@ Map platform-specific tools mentioned in any skill to their closest local equiva
 
 See [CONTRIBUTING.md](https://github.com/jae-labs/skills?tab=contributing-ov-file).
 
-## Agent Notes
-
-See [AGENTS.md](AGENTS.md).
-
 ## License
 
 See [LICENSE](LICENSE).
