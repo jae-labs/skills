@@ -1,5 +1,13 @@
 # Skills
 
+<p align="center">
+<a href="LICENSE"><img src="https://img.shields.io/github/license/jae-labs/skills" alt="License"></a>
+<a href="https://github.com/jae-labs/skills/issues"><img src="https://img.shields.io/github/issues/jae-labs/skills" alt="GitHub issues"></a>
+<a href="https://github.com/jae-labs/skills/stargazers"><img src="https://img.shields.io/github/stars/jae-labs/skills" alt="GitHub stars"></a>
+<a href="https://github.com/jae-labs/skills/network"><img src="https://img.shields.io/github/forks/jae-labs/skills" alt="GitHub forks"></a>
+<a href="https://buymeacoffee.com/luiz1361"><img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-donate-orange.svg?logo=buymeacoffee" alt="Buy Me A Coffee"></a>
+</p>
+
 A curated Agent Skills catalog for practicing the **AIgile SDLC**: a spec-first, test-first, verification-driven workflow for AI-assisted software delivery.
 
 ## Quick Start
