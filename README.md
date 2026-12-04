@@ -177,8 +177,6 @@ The `Authors` column shows upstream sources in `owner/repo:skillname` format. Lo
 | SRE | `postmortem-writer` | Conduct blameless incident writeups (RCAs) and generate structured postmortem reports. | [Local](skills/postmortem-writer/SKILL.md) |
 | System Design | `system-design-specialist` | Emulate a Principal Engineer using Non-Abstract Large-Scale System Design (NALSD) and progressive refinement. | [Local](skills/system-design-specialist/SKILL.md) |
 
-
-
 ## Reference Material
 
 These sources align with AIgile SDLC:
@@ -209,6 +207,10 @@ Map platform-specific tools mentioned in any skill to their closest local equiva
 ## Contributing
 
 See [CONTRIBUTING.md](https://github.com/jae-labs/skills?tab=contributing-ov-file).
+
+## Agent Notes
+
+See [AGENTS.md](AGENTS.md).
 
 ## License
 
