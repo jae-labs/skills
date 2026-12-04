@@ -88,7 +88,8 @@ PID_FILE="${STATE_DIR}/server.pid"
 LOG_FILE="${STATE_DIR}/server.log"
 
 # Create fresh session directory with content and state peers
-mkdir -p "${SESSION_DIR}/content" "$STATE_DIR"
+mkdir -p -m 700 "${SESSION_DIR}" "${SESSION_DIR}/content" "$STATE_DIR"
+chmod 700 "${SESSION_DIR}" "${SESSION_DIR}/content" "$STATE_DIR"
 
 # Kill any existing server
 if [[ -f "$PID_FILE" ]]; then

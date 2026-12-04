@@ -268,6 +268,8 @@ function startServer() {
   }
   if (!fs.existsSync(CONTENT_DIR)) fs.mkdirSync(CONTENT_DIR, { recursive: true, mode: 0o700 });
   if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(CONTENT_DIR, 0o700); } catch {}
+  try { fs.chmodSync(STATE_DIR, 0o700); } catch {}
 
   // Track known files to distinguish new screens from updates.
   // macOS fs.watch reports 'rename' for both new files and overwrites,
