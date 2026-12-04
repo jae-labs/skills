@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 // ========== WebSocket Protocol (RFC 6455) ==========
@@ -76,9 +77,9 @@ function decodeFrame(buffer) {
 const PORT = process.env.BRAINSTORM_PORT || (49152 + Math.floor(Math.random() * 16383));
 const HOST = process.env.BRAINSTORM_HOST || '127.0.0.1';
 const URL_HOST = process.env.BRAINSTORM_URL_HOST || (HOST === '127.0.0.1' ? 'localhost' : HOST);
-const SESSION_DIR = process.env.BRAINSTORM_DIR || '/tmp/brainstorm';
-const CONTENT_DIR = path.join(SESSION_DIR, 'content');
-const STATE_DIR = path.join(SESSION_DIR, 'state');
+let SESSION_DIR = process.env.BRAINSTORM_DIR || '';
+let CONTENT_DIR = SESSION_DIR ? path.join(SESSION_DIR, 'content') : '';
+let STATE_DIR = SESSION_DIR ? path.join(SESSION_DIR, 'state') : '';
 let ownerPid = process.env.BRAINSTORM_OWNER_PID ? Number(process.env.BRAINSTORM_OWNER_PID) : null;
 
 const MIME_TYPES = {
@@ -260,8 +261,13 @@ const debounceTimers = new Map();
 // ========== Server Startup ==========
 
 function startServer() {
-  if (!fs.existsSync(CONTENT_DIR)) fs.mkdirSync(CONTENT_DIR, { recursive: true });
-  if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
+  if (!SESSION_DIR) {
+    SESSION_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'brainstorm-'));
+    CONTENT_DIR = path.join(SESSION_DIR, 'content');
+    STATE_DIR = path.join(SESSION_DIR, 'state');
+  }
+  if (!fs.existsSync(CONTENT_DIR)) fs.mkdirSync(CONTENT_DIR, { recursive: true, mode: 0o700 });
+  if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
 
   // Track known files to distinguish new screens from updates.
   // macOS fs.watch reports 'rename' for both new files and overwrites,
@@ -304,7 +310,8 @@ function startServer() {
     if (fs.existsSync(infoFile)) fs.unlinkSync(infoFile);
     fs.writeFileSync(
       path.join(STATE_DIR, 'server-stopped'),
-      JSON.stringify({ reason, timestamp: Date.now() }) + '\n'
+      JSON.stringify({ reason, timestamp: Date.now() }) + '\n',
+      { mode: 0o600 }
     );
     watcher.close();
     clearInterval(lifecycleCheck);
@@ -343,7 +350,7 @@ function startServer() {
       screen_dir: CONTENT_DIR, state_dir: STATE_DIR
     });
     console.log(info);
-    fs.writeFileSync(path.join(STATE_DIR, 'server-info'), info + '\n');
+    fs.writeFileSync(path.join(STATE_DIR, 'server-info'), info + '\n', { mode: 0o600 });
   });
 }
 
