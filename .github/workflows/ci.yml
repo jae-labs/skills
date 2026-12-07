@@ -39,6 +39,9 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint"
 
+      - name: Validate CI workflow contract
+        uses: jae-labs/.github/.github/actions/ci-contract@55d82a01c65e92684ae20996fd7ae35875125e34
+
       - name: Validate catalog JSON
         run: python3 -m json.tool skills.sh.json > /dev/null
       - name: Validate skill catalog entries
@@ -90,7 +93,7 @@ jobs:
 
   workflow-audit:
     if: github.event_name == 'pull_request'
-    uses: ./.github/workflows/workflow-audit.yml
+    uses: jae-labs/.github/.github/workflows/workflow-audit.yml@55d82a01c65e92684ae20996fd7ae35875125e34
 
   codeql-result:
     name: Verify CodeQL result
@@ -147,7 +150,7 @@ jobs:
           DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python3 .github/scripts/check-links.py local "$RUNNER_TEMP/lychee"
 
-  repository-checks:
+  ci-gate:
     name: CI Gate
     if: ${{ always() }}
     needs: [checks, security-delta, pr-security-advisory, pr-license-report, workflow-audit, codeql-result, codeql-delta, docs-links]
@@ -156,12 +159,27 @@ jobs:
     permissions: {}
     steps:
       - name: Require all CI jobs to succeed
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: |
-          jq -e --arg event "$GITHUB_EVENT_NAME" '
-            .["checks"].result == "success" and
-            .["codeql-result"].result == (if $event == "pull_request" then "success" else "skipped" end) and
-            (del(.["checks"], .["codeql-result"]) | all(.[]; .result ==
-              (if $event == "pull_request" then "success" else "skipped" end)))
-          ' <<< "$RESULTS" > /dev/null
+        uses: jae-labs/.github/.github/actions/ci-gate-results@55d82a01c65e92684ae20996fd7ae35875125e34
+        with:
+          expected: >-
+            {
+              "checks": "success",
+              "security-delta": "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}",
+              "pr-security-advisory": "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}",
+              "pr-license-report": "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}",
+              "workflow-audit": "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}",
+              "codeql-result": "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}",
+              "codeql-delta": "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}",
+              "docs-links": "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}"
+            }
+          actual: >-
+            {
+              "checks": "${{ needs.checks.result }}",
+              "security-delta": "${{ needs.security-delta.result }}",
+              "pr-security-advisory": "${{ needs.pr-security-advisory.result }}",
+              "pr-license-report": "${{ needs.pr-license-report.result }}",
+              "workflow-audit": "${{ needs.workflow-audit.result }}",
+              "codeql-result": "${{ needs.codeql-result.result }}",
+              "codeql-delta": "${{ needs.codeql-delta.result }}",
+              "docs-links": "${{ needs.docs-links.result }}"
+            }
