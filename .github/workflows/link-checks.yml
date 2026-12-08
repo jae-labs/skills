@@ -11,3 +11,5 @@ jobs:
   external:
     name: Public documentation links (advisory)
     uses: jae-labs/.github/.github/workflows/check-skill-links.yml@main
+    secrets:
+      HONEYCOMB_API_KEY: ${{ secrets.HONEYCOMB_API_KEY }}
