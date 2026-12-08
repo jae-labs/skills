@@ -3,13 +3,13 @@ name: Documentation links
 on:
   schedule:
     - cron: '41 7 * * 2'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   external:
-    name: Public documentation links (advisory)
-    uses: jae-labs/.github/.github/workflows/check-skill-links.yml@main
-    secrets:
-      HONEYCOMB_API_KEY: ${{ secrets.HONEYCOMB_API_KEY }}
+    uses: jae-labs/.github/.github/workflows/reusable-ops-link-checks.yml@main
+    with:
+      mode: external
