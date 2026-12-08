@@ -10,4 +10,4 @@ permissions:
 jobs:
   external:
     name: Public documentation links (advisory)
-    uses: jae-labs/.github/.github/workflows/check-skill-links.yml@4d5863be7ea86da3419d7de0d9e86d05696787d5
+    uses: jae-labs/.github/.github/workflows/check-skill-links.yml@main
