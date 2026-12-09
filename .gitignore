@@ -5,11 +5,33 @@
 
 # Python and Node dependency/cache files
 .venv/
+venv/
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage/
+htmlcov/
 node_modules/
 
 # OS files
 .DS_Store
+Thumbs.db
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Agent and AI tooling state
+.claude/
+.codex/
+.antigravitycli/
