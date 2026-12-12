@@ -779,7 +779,7 @@
         const header = document.createElement("div");
         header.className = "output-file-header";
         const nameSpan = document.createElement("span");
-        nameSpan.textContent = file.name;
+        nameSpan.textContent = file.relative_path || file.name;
         header.appendChild(nameSpan);
         const dlBtn = document.createElement("a");
         dlBtn.className = "dl-btn";
@@ -799,7 +799,7 @@
         } else if (file.type === "image") {
           const img = document.createElement("img");
           img.src = file.data_uri;
-          img.alt = file.name;
+          img.alt = file.relative_path || file.name;
           content.appendChild(img);
         } else if (file.type === "pdf") {
           const iframe = document.createElement("iframe");
@@ -939,7 +939,7 @@
         const header = document.createElement("div");
         header.className = "output-file-header";
         const nameSpan = document.createElement("span");
-        nameSpan.textContent = file.name;
+        nameSpan.textContent = file.relative_path || file.name;
         header.appendChild(nameSpan);
         const dlBtn = document.createElement("a");
         dlBtn.className = "dl-btn";
@@ -959,7 +959,7 @@
         } else if (file.type === "image") {
           const img = document.createElement("img");
           img.src = file.data_uri;
-          img.alt = file.name;
+          img.alt = file.relative_path || file.name;
           fc.appendChild(img);
         } else if (file.type === "pdf") {
           const iframe = document.createElement("iframe");
