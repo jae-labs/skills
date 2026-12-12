@@ -69,11 +69,11 @@ def find_runs(workspace: Path) -> list[dict]:
 
 
 def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
-    if not current.is_dir():
+    if current.is_symlink() or not current.is_dir():
         return
 
     outputs_dir = current / "outputs"
-    if outputs_dir.is_dir():
+    if not outputs_dir.is_symlink() and outputs_dir.is_dir():
         run = build_run(root, current)
         if run:
             runs.append(run)
@@ -81,7 +81,7 @@ def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
 
     skip = {"node_modules", ".git", "__pycache__", "skill", "inputs"}
     for child in sorted(current.iterdir()):
-        if child.is_dir() and child.name not in skip:
+        if child.name not in skip:
             _find_runs_recursive(root, child, runs)
 
 
@@ -113,7 +113,7 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     # Fall back to transcript.md
     if not prompt:
         for candidate in [run_dir / "transcript.md", run_dir / "outputs" / "transcript.md"]:
-            if candidate.exists():
+            if not candidate.is_symlink() and candidate.exists():
                 try:
                     text = candidate.read_text()
                     match = re.search(r"## Eval Prompt\n\n([\s\S]*?)(?=\n##|$)", text)
@@ -132,10 +132,14 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     # Collect output files
     outputs_dir = run_dir / "outputs"
     output_files: list[dict] = []
-    if outputs_dir.is_dir():
-        for f in sorted(outputs_dir.iterdir()):
-            if f.is_file() and f.name not in METADATA_FILES:
-                output_files.append(embed_file(f))
+    if not outputs_dir.is_symlink() and outputs_dir.is_dir():
+        for f in sorted(outputs_dir.rglob("*")):
+            if f.is_symlink() or not f.is_file() or f.name in METADATA_FILES:
+                continue
+            artifact = embed_file(f)
+            if f.parent != outputs_dir:
+                artifact["relative_path"] = f.relative_to(outputs_dir).as_posix()
+            output_files.append(artifact)
 
     # Load grading if present
     grading = None

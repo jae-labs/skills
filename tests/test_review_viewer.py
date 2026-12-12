@@ -52,6 +52,43 @@ class ReviewViewerTests(unittest.TestCase):
                 "content": "a-transcript",
             }])
 
+    def test_static_review_includes_nested_outputs_with_distinct_relative_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            outputs = workspace / "example" / "outputs"
+            for directory in ("slides", "appendix"):
+                (outputs / directory).mkdir(parents=True)
+                (outputs / directory / "summary.md").write_text(f"{directory} summary")
+            (outputs / "overview.txt").write_text("Top-level output")
+            (outputs / "metrics.json").write_text("{}")
+            (outputs / "slides" / "metrics.json").write_text("{}")
+            scratch = workspace / "other"
+            scratch.mkdir()
+            (scratch / "draft.txt").write_text("Not a review output")
+            (outputs / "linked-draft.txt").symlink_to(scratch / "draft.txt")
+            (outputs / "slides" / "linked-dir").symlink_to(scratch, target_is_directory=True)
+
+            [run] = self.render_runs(workspace)
+            self.assertEqual(run["outputs"], [
+                {
+                    "name": "summary.md",
+                    "relative_path": "appendix/summary.md",
+                    "type": "text",
+                    "content": "appendix summary",
+                },
+                {
+                    "name": "overview.txt",
+                    "type": "text",
+                    "content": "Top-level output",
+                },
+                {
+                    "name": "summary.md",
+                    "relative_path": "slides/summary.md",
+                    "type": "text",
+                    "content": "slides summary",
+                },
+            ])
+
     def test_static_review_inherits_metadata_for_repeated_runs(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
