@@ -20,6 +20,8 @@
 
 ## Testing
 
+Skill Markdown is a product artifact, not just documentation: run `make ci` for changes to `SKILL.md` as well as code and catalog changes.
+
 Follow the [JAE Labs testing guidelines](https://github.com/jae-labs/.github/blob/main/AGENTS.md#testing).
 
 ## Engineering Principles & Org Standards
