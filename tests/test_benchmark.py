@@ -57,6 +57,50 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertIn("| Pass Rate | 75% ± 35% | 25% ± 0% | +0.50 |",
                               (root / "benchmark.md").read_text())
 
+    def test_cli_combines_timing_sources_without_replacing_zero_values(self):
+        cases = [
+            ("split sources", {"total_duration_seconds": 12}, {
+                "total_duration_seconds": 99, "total_tokens": 321,
+            }, (12, 321)),
+            ("inline tokens", {"total_tokens": 500}, {
+                "total_duration_seconds": 9, "total_tokens": 321,
+            }, (9, 500)),
+            ("inline zeroes", {"total_duration_seconds": 0, "total_tokens": 0}, {
+                "total_duration_seconds": 99, "total_tokens": 321,
+            }, (0, 0)),
+            ("sibling zero tokens", {"total_duration_seconds": 12}, {
+                "total_tokens": 0,
+            }, (12, 0)),
+            ("legacy fallback", {"total_duration_seconds": 5}, None, (5, 800)),
+        ]
+        for label, inline, sibling, expected in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.write_run(root, "with_skill", 1, 4, 10, 100)
+                run = root / "eval-2" / "with_skill" / "run-1"
+                grading = run / "grading.json"
+                data = json.loads(grading.read_text())
+                data["timing"] = inline
+                data["execution_metrics"] = {"output_chars": 800}
+                grading.write_text(json.dumps(data))
+                timing = run / "timing.json"
+                if sibling is None:
+                    timing.unlink()
+                else:
+                    timing.write_text(json.dumps(sibling))
+
+                completed = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(root)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                result = json.loads((root / "benchmark.json").read_text())
+                recorded = result["runs"][0]["result"]
+                self.assertEqual((recorded["time_seconds"], recorded["tokens"]), expected)
+                summary = result["run_summary"]["with_skill"]
+                self.assertEqual((summary["time_seconds"]["mean"], summary["tokens"]["mean"]),
+                                 expected)
+
     def test_missing_directory_fails_without_writing_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "not-found"

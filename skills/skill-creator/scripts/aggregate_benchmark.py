@@ -133,24 +133,26 @@ def load_run_results(benchmark_dir: Path) -> dict:
                     "total": grading.get("summary", {}).get("total", 0),
                 }
 
-                # Extract timing — check grading.json first, then sibling timing.json
+                # Read each metric independently; a reported zero is still a value.
                 timing = grading.get("timing", {})
-                result["time_seconds"] = timing.get("total_duration_seconds", 0.0)
+                duration = timing.get("total_duration_seconds")
+                tokens = timing.get("total_tokens")
                 timing_file = run_dir / "timing.json"
-                if result["time_seconds"] == 0.0 and timing_file.exists():
+                if (duration is None or tokens is None) and timing_file.exists():
                     try:
                         with open(timing_file) as tf:
                             timing_data = json.load(tf)
-                        result["time_seconds"] = timing_data.get("total_duration_seconds", 0.0)
-                        result["tokens"] = timing_data.get("total_tokens", 0)
+                        if duration is None:
+                            duration = timing_data.get("total_duration_seconds")
+                        if tokens is None:
+                            tokens = timing_data.get("total_tokens")
                     except json.JSONDecodeError:
                         pass
 
-                # Extract metrics if available
                 metrics = grading.get("execution_metrics", {})
+                result["time_seconds"] = 0.0 if duration is None else duration
+                result["tokens"] = metrics.get("output_chars", 0) if tokens is None else tokens
                 result["tool_calls"] = metrics.get("total_tool_calls", 0)
-                if not result.get("tokens"):
-                    result["tokens"] = metrics.get("output_chars", 0)
                 result["errors"] = metrics.get("errors_encountered", 0)
 
                 # Extract expectations — viewer requires fields: text, passed, evidence
