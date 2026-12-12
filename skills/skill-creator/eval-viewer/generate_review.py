@@ -89,18 +89,26 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     """Build a run dict with prompt, outputs, and grading data."""
     prompt = ""
     eval_id = None
+    relative_run_dir = run_dir.relative_to(root)
 
-    # Try eval_metadata.json
-    for candidate in [run_dir / "eval_metadata.json", run_dir.parent / "eval_metadata.json"]:
-        if candidate.exists():
-            try:
-                metadata = json.loads(candidate.read_text())
-                prompt = metadata.get("prompt", "")
-                eval_id = metadata.get("eval_id")
-            except (json.JSONDecodeError, OSError):
-                pass
-            if prompt:
-                break
+    # Inherit missing fields from the closest metadata inside the workspace.
+    for directory in (relative_run_dir, *relative_run_dir.parents):
+        candidate = root / directory / "eval_metadata.json"
+        try:
+            metadata = json.loads(candidate.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+        if not isinstance(metadata, dict):
+            continue
+
+        candidate_prompt = metadata.get("prompt")
+        if not prompt and isinstance(candidate_prompt, str) and candidate_prompt.strip():
+            prompt = candidate_prompt
+        candidate_id = metadata.get("eval_id")
+        if eval_id is None and type(candidate_id) is int:
+            eval_id = candidate_id
+        if prompt and eval_id is not None:
+            break
 
     # Fall back to transcript.md
     if not prompt:
@@ -119,7 +127,7 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     if not prompt:
         prompt = "(No prompt found)"
 
-    run_id = str(run_dir.relative_to(root)).replace("/", "-").replace("\\", "-")
+    run_id = str(relative_run_dir).replace("/", "-").replace("\\", "-")
 
     # Collect output files
     outputs_dir = run_dir / "outputs"
