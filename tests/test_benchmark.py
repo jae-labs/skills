@@ -221,6 +221,40 @@ class BenchmarkTests(unittest.TestCase):
             self.assertIn("**Evals**: none (0 runs each per configuration)",
                           (root / "benchmark.md").read_text())
 
+    def test_cli_does_not_compare_an_unfinished_configuration_to_measured_data(self):
+        cases = [
+            ("with_skill", "without_skill", "with_skill", False, 3),
+            ("with_skill", "without_skill", "without_skill", True, 3),
+            ("new_skill", "old_skill", "new_skill", True, 3),
+            ("candidate", "control", "candidate", True, 3),
+            ("candidate", "control", "control", True, 0),
+        ]
+        for primary, baseline, finished, discover_unfinished, passed in cases:
+            with self.subTest(finished=finished, discovered=discover_unfinished), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.write_run(root, finished, 1, passed, passed * 4, passed * 100)
+                unfinished = baseline if finished == primary else primary
+                if discover_unfinished:
+                    (root / "eval-2" / unfinished / "run-1").mkdir(parents=True)
+
+                completed = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(root)],
+                    capture_output=True, text=True, check=True,
+                )
+                summary = json.loads((root / "benchmark.json").read_text())["run_summary"]
+                self.assertEqual(list(summary), [primary, baseline])
+                self.assertEqual(summary[unfinished], {})
+                self.assertEqual(summary[finished]["pass_rate"]["mean"], passed / 4)
+                self.assertIn(f"{unfinished.replace('_', ' ').title()}: unavailable", completed.stdout)
+                self.assertIn("Delta:         —", completed.stdout)
+                cells = [f"{passed / 4:.0%} ± 0%" if name == finished else "—"
+                         for name in (primary, baseline)]
+                markdown = (root / "benchmark.md").read_text()
+                self.assertIn(f"| Pass Rate | {cells[0]} | {cells[1]} | — |", markdown)
+                if passed == 0:
+                    self.assertIn("| Time | — | 0.0s ± 0.0s | — |", markdown)
+                    self.assertIn("| Tokens | — | 0 ± 0 | — |", markdown)
+
     def test_missing_directory_fails_without_writing_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "not-found"

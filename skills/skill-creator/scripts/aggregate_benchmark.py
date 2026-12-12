@@ -191,7 +191,9 @@ def aggregate_results(results: dict) -> dict:
     run_summary = {}
     configs = list(results)
     for comparison in (("with_skill", "without_skill"), ("new_skill", "old_skill")):
-        if all(config in results for config in comparison):
+        if all(config in results for config in comparison) or (
+            len(configs) == 1 and configs[0] in comparison
+        ):
             configs = [*comparison, *(config for config in configs if config not in comparison)]
             break
 
@@ -199,11 +201,7 @@ def aggregate_results(results: dict) -> dict:
         runs = results.get(config, [])
 
         if not runs:
-            run_summary[config] = {
-                "pass_rate": {"mean": 0.0, "stddev": 0.0, "min": 0.0, "max": 0.0},
-                "time_seconds": {"mean": 0.0, "stddev": 0.0, "min": 0.0, "max": 0.0},
-                "tokens": {"mean": 0, "stddev": 0, "min": 0, "max": 0}
-            }
+            run_summary[config] = {}
             continue
 
         pass_rates = [r["pass_rate"] for r in runs]
@@ -216,13 +214,13 @@ def aggregate_results(results: dict) -> dict:
             "tokens": calculate_stats(tokens)
         }
 
-    # Calculate delta between the first two configs (if two exist)
-    if len(configs) >= 2:
-        primary = run_summary.get(configs[0], {})
-        baseline = run_summary.get(configs[1], {})
-    else:
-        primary = run_summary.get(configs[0], {}) if configs else {}
-        baseline = {}
+    if len(configs) < 2:
+        return run_summary
+
+    primary = run_summary[configs[0]]
+    baseline = run_summary[configs[1]]
+    if not primary or not baseline:
+        return run_summary
 
     delta_pass_rate = primary.get("pass_rate", {}).get("mean", 0) - baseline.get("pass_rate", {}).get("mean", 0)
     delta_time = primary.get("time_seconds", {}).get("mean", 0) - baseline.get("time_seconds", {}).get("mean", 0)
@@ -332,20 +330,22 @@ def generate_markdown(benchmark: dict) -> str:
     b_summary = run_summary.get(config_b, {})
     delta = run_summary.get("delta", {})
 
-    # Format pass rate
-    a_pr = a_summary.get("pass_rate", {})
-    b_pr = b_summary.get("pass_rate", {})
-    lines.append(f"| Pass Rate | {a_pr.get('mean', 0)*100:.0f}% ± {a_pr.get('stddev', 0)*100:.0f}% | {b_pr.get('mean', 0)*100:.0f}% ± {b_pr.get('stddev', 0)*100:.0f}% | {delta.get('pass_rate', '—')} |")
+    def format_stat(summary: dict, key: str, scale: int, precision: int, suffix: str) -> str:
+        stat = summary.get(key)
+        if stat is None:
+            return "—"
+        return f"{stat['mean'] * scale:.{precision}f}{suffix} ± {stat['stddev'] * scale:.{precision}f}{suffix}"
 
-    # Format time
-    a_time = a_summary.get("time_seconds", {})
-    b_time = b_summary.get("time_seconds", {})
-    lines.append(f"| Time | {a_time.get('mean', 0):.1f}s ± {a_time.get('stddev', 0):.1f}s | {b_time.get('mean', 0):.1f}s ± {b_time.get('stddev', 0):.1f}s | {delta.get('time_seconds', '—')}s |")
-
-    # Format tokens
-    a_tokens = a_summary.get("tokens", {})
-    b_tokens = b_summary.get("tokens", {})
-    lines.append(f"| Tokens | {a_tokens.get('mean', 0):.0f} ± {a_tokens.get('stddev', 0):.0f} | {b_tokens.get('mean', 0):.0f} ± {b_tokens.get('stddev', 0):.0f} | {delta.get('tokens', '—')} |")
+    for label, key, scale, precision, suffix in (
+        ("Pass Rate", "pass_rate", 100, 0, "%"),
+        ("Time", "time_seconds", 1, 1, "s"),
+        ("Tokens", "tokens", 1, 0, ""),
+    ):
+        a = format_stat(a_summary, key, scale, precision, suffix)
+        b = format_stat(b_summary, key, scale, precision, suffix)
+        difference = delta.get(key)
+        formatted_delta = ("—" if difference is None else difference + ("s" if suffix == "s" else ""))
+        lines.append(f"| {label} | {a} | {b} | {formatted_delta} |")
 
     # Notes section
     if benchmark.get("notes"):
@@ -416,9 +416,10 @@ def main():
 
     print(f"\nSummary:")
     for config in configs:
-        pr = run_summary[config]["pass_rate"]["mean"]
+        pass_rate = run_summary[config].get("pass_rate")
         label = config.replace("_", " ").title()
-        print(f"  {label}: {pr*100:.1f}% pass rate")
+        value = f"{pass_rate['mean'] * 100:.1f}% pass rate" if pass_rate else "unavailable"
+        print(f"  {label}: {value}")
     print(f"  Delta:         {delta.get('pass_rate', '—')}")
 
 
