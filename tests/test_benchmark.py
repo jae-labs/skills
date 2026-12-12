@@ -120,9 +120,11 @@ class BenchmarkTests(unittest.TestCase):
             for baseline_first in (False, True):
                 with self.subTest(primary=primary, baseline_first=baseline_first), tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp)
-                    primary_eval, baseline_eval = (2, 1) if baseline_first else (1, 2)
-                    self.write_run(root, primary, 1, 4, 12, 120, eval_id=primary_eval)
-                    self.write_run(root, baseline, 1, 1, 6, 60, eval_id=baseline_eval)
+                    first = baseline if baseline_first else primary
+                    # Discover one configuration first without adding an unmatched completed run.
+                    (root / "eval-1" / first / "run-1").mkdir(parents=True)
+                    self.write_run(root, primary, 1, 4, 12, 120, eval_id=2)
+                    self.write_run(root, baseline, 1, 1, 6, 60, eval_id=2)
 
                     completed = subprocess.run(
                         [sys.executable, str(SCRIPT), str(root)],
@@ -130,6 +132,7 @@ class BenchmarkTests(unittest.TestCase):
                     )
                     self.assertEqual(completed.returncode, 0, completed.stderr)
                     result = json.loads((root / "benchmark.json").read_text())
+                    self.assertEqual(result["runs"][0]["configuration"], first)
                     self.assertEqual(result["run_summary"]["delta"], {
                         "pass_rate": "+0.75", "time_seconds": "+6.0", "tokens": "+60",
                     })
@@ -158,6 +161,9 @@ class BenchmarkTests(unittest.TestCase):
                 result = json.loads((root / "benchmark.json").read_text())
                 self.assertEqual(len(result["runs"]), len(runs))
                 self.assertIsNone(result["metadata"]["runs_per_configuration"])
+                if label == "uneven":
+                    self.assertIn("delta", result["run_summary"])
+                    self.assertNotIn("delta_unavailable_reason", result["metadata"])
                 self.assertIn("run counts vary by evaluation and configuration",
                               (root / "benchmark.md").read_text())
 
@@ -272,7 +278,9 @@ class BenchmarkTests(unittest.TestCase):
                     [sys.executable, str(SCRIPT), str(root)],
                     capture_output=True, text=True, check=True,
                 )
-                summary = json.loads((root / "benchmark.json").read_text())["run_summary"]
+                result = json.loads((root / "benchmark.json").read_text())
+                self.assertNotIn("delta_unavailable_reason", result["metadata"])
+                summary = result["run_summary"]
                 self.assertEqual(list(summary), [primary, baseline])
                 self.assertEqual(summary[unfinished], {})
                 self.assertEqual(summary[finished]["pass_rate"]["mean"], passed / 4)
@@ -285,6 +293,35 @@ class BenchmarkTests(unittest.TestCase):
                 if passed == 0:
                     self.assertIn("| Time | — | 0.0s ± 0.0s | — |", markdown)
                     self.assertIn("| Tokens | — | 0 ± 0 | — |", markdown)
+
+    def test_cli_withholds_delta_for_completed_but_mismatched_evaluations(self):
+        cases = [
+            ("with_skill", "without_skill", [(2, 4)], [(5, 0)]),
+            ("new_skill", "old_skill", [(2, 0), (5, 4)], [(2, 0)]),
+            ("candidate", "control", [(2, 0)], [(2, 0), (5, 4)]),
+        ]
+        for primary, baseline, a, b in cases:
+            with self.subTest(primary=primary), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for config, runs in [(primary, a), (baseline, b)]:
+                    for eval_id, passed in runs:
+                        self.write_run(root, config, 1, passed, passed * 4, passed * 100, eval_id)
+
+                completed = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(root)],
+                    capture_output=True, text=True, check=True,
+                )
+                result = json.loads((root / "benchmark.json").read_text())
+                self.assertEqual(len(result["runs"]), len(a) + len(b))
+                self.assertEqual(result["metadata"]["delta_unavailable_reason"], "different_evaluation_ids")
+                self.assertIsNone(result["metadata"]["runs_per_configuration"])
+                summary = result["run_summary"]
+                self.assertNotIn("delta", summary)
+                self.assertEqual(summary[primary]["pass_rate"]["mean"], sum(passed for _, passed in a) / (4 * len(a)))
+                self.assertEqual(summary[baseline]["pass_rate"]["mean"], sum(passed for _, passed in b) / (4 * len(b)))
+                message = "Delta unavailable: the compared configurations ran different evaluations."
+                self.assertIn(message, completed.stdout)
+                self.assertIn(message, (root / "benchmark.md").read_text())
 
     def test_missing_directory_fails_without_writing_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
