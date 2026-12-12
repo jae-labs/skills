@@ -12,6 +12,17 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/skill-creator/eval-viewer
 
 
 class ReviewViewerTests(unittest.TestCase):
+    def render_runs(self, workspace):
+        output = workspace / "review.html"
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPT), str(workspace), "--static", str(output)],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        embedded = re.search(r"const EMBEDDED_DATA = (.+);", output.read_text())
+        self.assertIsNotNone(embedded)
+        return json.loads(embedded[1])["runs"]
+
     def test_static_review_includes_runs_with_and_without_eval_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
@@ -31,15 +42,7 @@ class ReviewViewerTests(unittest.TestCase):
                         "prompt": prompt,
                     }))
 
-            output = workspace / "review.html"
-            completed = subprocess.run(
-                [sys.executable, str(SCRIPT), str(workspace), "--static", str(output)],
-                capture_output=True, text=True, check=False,
-            )
-            self.assertEqual(completed.returncode, 0, completed.stderr)
-            embedded = re.search(r"const EMBEDDED_DATA = (.+);", output.read_text())
-            self.assertIsNotNone(embedded)
-            runs = json.loads(embedded[1])["runs"]
+            runs = self.render_runs(workspace)
             self.assertEqual([run["eval_id"] for run in runs], [2, 20, None])
             fallback = runs[-1]
             self.assertEqual(fallback["prompt"], "Prompt from transcript")
@@ -48,3 +51,43 @@ class ReviewViewerTests(unittest.TestCase):
                 "type": "text",
                 "content": "a-transcript",
             }])
+
+    def test_static_review_inherits_metadata_for_repeated_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            evaluation = workspace / "summarize-report"
+            baseline = evaluation / "without_skill" / "run-1"
+            candidate = evaluation / "with_skill" / "run-1"
+            for run in (baseline, candidate):
+                (run / "outputs").mkdir(parents=True)
+                (run / "outputs" / "answer.txt").write_text("Synthetic review output")
+            (evaluation / "eval_metadata.json").write_text(json.dumps({
+                "eval_id": 12,
+                "prompt": "Shared summarization prompt",
+            }))
+            (candidate / "eval_metadata.json").write_text(json.dumps({
+                "prompt": "Candidate-specific prompt",
+            }))
+
+            runs = {run["id"]: run for run in self.render_runs(workspace)}
+            self.assertEqual(set(runs), {"summarize-report-with_skill-run-1",
+                                         "summarize-report-without_skill-run-1"})
+            self.assertEqual(runs["summarize-report-without_skill-run-1"]["prompt"],
+                             "Shared summarization prompt")
+            self.assertEqual(runs["summarize-report-with_skill-run-1"]["prompt"],
+                             "Candidate-specific prompt")
+            self.assertEqual([run["eval_id"] for run in runs.values()], [12, 12])
+
+    def test_static_review_does_not_inherit_metadata_outside_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / "iteration"
+            (workspace / "outputs").mkdir(parents=True)
+            (workspace / "outputs" / "answer.txt").write_text("Synthetic review output")
+            (workspace.parent / "eval_metadata.json").write_text(json.dumps({
+                "eval_id": 99,
+                "prompt": "Prompt from a different workspace",
+            }))
+
+            [run] = self.render_runs(workspace)
+            self.assertEqual(run["prompt"], "(No prompt found)")
+            self.assertIsNone(run["eval_id"])
