@@ -6,14 +6,14 @@
 
 ## Commands
 
-- `python3 -m json.tool skills.sh.json > /dev/null` — validate catalog JSON
+- `make ci` — validate catalog JSON, verify grouped skill paths, and run regression tests
 - `npx --yes --package markdownlint-cli2@0.18.1 -- markdownlint-cli2 "**/*.md"` — lint Markdown against `.markdownlint-cli2.yaml`
 - `actionlint` — lint `.github/workflows/*.yml`
 
 ## Constraints
 
 - Every skill listed under `groupings[].skills` in `skills.sh.json` must have a matching
-  `skills/<name>/SKILL.md` file (enforced in `.github/workflows/ci.yml`).
+  `skills/<name>/SKILL.md` file (enforced by `make ci` via the shared Python workflow).
 - Keep `SKILL.md` files concise, self-contained, and compliant with `.markdownlint-cli2.yaml`.
 - Verify links when editing docs or skill references (`.github/workflows/link-checks.yml`).
 - Every time code changes, scan and update affected docs and CI workflows in the same change.
