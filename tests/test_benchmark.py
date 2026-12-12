@@ -205,6 +205,37 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual((summary["time_seconds"]["mean"], summary["tokens"]["mean"]),
                                  expected)
 
+    def test_cli_preserves_graded_runs_when_optional_timing_is_not_an_object(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_run(root, "with_skill", 1, 4, 12, 321)
+            self.write_run(root, "with_skill", 2, 3, 5, 800)
+            self.write_run(root, "with_skill", 3, 2, 7, 0)
+            runs = root / "eval-2" / "with_skill"
+
+            no_sidecar = runs / "run-2"
+            grading = no_sidecar / "grading.json"
+            data = json.loads(grading.read_text())
+            data["timing"] = {"total_duration_seconds": 0}
+            data["execution_metrics"] = {"output_chars": 800}
+            grading.write_text(json.dumps(data))
+            (no_sidecar / "timing.json").write_text("null")
+
+            bad_inline = runs / "run-3" / "grading.json"
+            data = json.loads(bad_inline.read_text())
+            data["timing"] = []
+            data["execution_metrics"] = {"output_chars": 900}
+            bad_inline.write_text(json.dumps(data))
+
+            subprocess.run([sys.executable, str(SCRIPT), str(root)],
+                           capture_output=True, text=True, check=True)
+            result = json.loads((root / "benchmark.json").read_text())
+            self.assertEqual(
+                [(run["run_number"], run["result"]["pass_rate"], run["result"]["time_seconds"],
+                  run["result"]["tokens"]) for run in result["runs"]],
+                [(1, 1.0, 12, 321), (2, 0.75, 0, 800), (3, 0.5, 7, 0)],
+            )
+
     def test_cli_reports_zero_when_no_runs_are_completed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
