@@ -11,8 +11,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/skill-creator/scripts/agg
 
 
 class BenchmarkTests(unittest.TestCase):
-    def write_run(self, root, config, number, passed, time, tokens):
-        run = root / "eval-2" / config / f"run-{number}"
+    def write_run(self, root, config, number, passed, time, tokens, eval_id=2):
+        run = root / f"eval-{eval_id}" / config / f"run-{number}"
         run.mkdir(parents=True)
         (run / "grading.json").write_text(json.dumps({
             "summary": {
@@ -45,6 +45,7 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(completed.returncode, 0, completed.stderr)
                 result = json.loads((root / "benchmark.json").read_text())
                 self.assertEqual(result["metadata"]["evals_run"], [2])
+                self.assertEqual(result["metadata"]["runs_per_configuration"], 2)
                 self.assertEqual(len(result["runs"]), 4)
                 summary = result["run_summary"]
                 self.assertEqual(summary["with_skill"]["pass_rate"], {
@@ -54,7 +55,30 @@ class BenchmarkTests(unittest.TestCase):
                     "pass_rate": "+0.50", "time_seconds": "+6.0", "tokens": "+60",
                 })
                 self.assertEqual(result["runs"][0]["expectations"][0]["evidence"], "fixture")
-                self.assertIn("| Pass Rate | 75% ± 35% | 25% ± 0% | +0.50 |",
+                markdown = (root / "benchmark.md").read_text()
+                self.assertIn("**Evals**: 2 (2 runs each per configuration)", markdown)
+                self.assertIn("| Pass Rate | 75% ± 35% | 25% ± 0% | +0.50 |", markdown)
+
+    def test_cli_reports_no_common_run_count_for_uneven_or_missing_pairs(self):
+        cases = [
+            ("uneven", [(2, "with_skill", 1), (2, "with_skill", 2), (2, "without_skill", 1)]),
+            ("missing pairs", [(2, "with_skill", 1), (5, "without_skill", 1)]),
+        ]
+        for label, runs in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for eval_id, config, number in runs:
+                    self.write_run(root, config, number, 4, 10, 100, eval_id=eval_id)
+
+                completed = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(root)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                result = json.loads((root / "benchmark.json").read_text())
+                self.assertEqual(len(result["runs"]), len(runs))
+                self.assertIsNone(result["metadata"]["runs_per_configuration"])
+                self.assertIn("run counts vary by evaluation and configuration",
                               (root / "benchmark.md").read_text())
 
     def test_cli_combines_timing_sources_without_replacing_zero_values(self):
@@ -100,6 +124,22 @@ class BenchmarkTests(unittest.TestCase):
                 summary = result["run_summary"]["with_skill"]
                 self.assertEqual((summary["time_seconds"]["mean"], summary["tokens"]["mean"]),
                                  expected)
+
+    def test_cli_reports_zero_when_no_runs_are_completed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "eval-2" / "with_skill" / "run-1").mkdir(parents=True)
+
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), str(root)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads((root / "benchmark.json").read_text())
+            self.assertEqual(result["runs"], [])
+            self.assertEqual(result["metadata"]["runs_per_configuration"], 0)
+            self.assertIn("**Evals**: none (0 runs each per configuration)",
+                          (root / "benchmark.md").read_text())
 
     def test_missing_directory_fails_without_writing_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
