@@ -38,6 +38,7 @@ import argparse
 import json
 import math
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -255,12 +256,15 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
                 "notes": result["notes"]
             })
 
-    # Determine eval IDs from results
-    eval_ids = sorted(set(
-        r["eval_id"]
-        for config in results.values()
-        for r in config
-    ))
+    eval_ids = sorted({run["eval_id"] for run in runs})
+    run_counts = Counter((run["eval_id"], run["configuration"]) for run in runs)
+    counts = set(run_counts.values())
+    if not runs:
+        runs_per_configuration = 0
+    elif len(counts) == 1 and len(run_counts) == len(eval_ids) * len(results):
+        runs_per_configuration = counts.pop()
+    else:
+        runs_per_configuration = None
 
     benchmark = {
         "metadata": {
@@ -270,7 +274,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
             "analyzer_model": "<model-name>",
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "evals_run": eval_ids,
-            "runs_per_configuration": 3
+            "runs_per_configuration": runs_per_configuration
         },
         "runs": runs,
         "run_summary": run_summary,
@@ -291,13 +295,19 @@ def generate_markdown(benchmark: dict) -> str:
     config_b = configs[1] if len(configs) >= 2 else "config_b"
     label_a = config_a.replace("_", " ").title()
     label_b = config_b.replace("_", " ").title()
+    count = metadata["runs_per_configuration"]
+    if count is None:
+        run_count_label = "run counts vary by evaluation and configuration"
+    else:
+        unit = "run" if count == 1 else "runs"
+        run_count_label = f"{count} {unit} each per configuration"
 
     lines = [
         f"# Skill Benchmark: {metadata['skill_name']}",
         "",
         f"**Model**: {metadata['executor_model']}",
         f"**Date**: {metadata['timestamp']}",
-        f"**Evals**: {', '.join(map(str, metadata['evals_run']))} ({metadata['runs_per_configuration']} runs each per configuration)",
+        f"**Evals**: {', '.join(map(str, metadata['evals_run'])) or 'none'} ({run_count_label})",
         "",
         "## Summary",
         "",
