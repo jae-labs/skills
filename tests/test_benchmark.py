@@ -91,6 +91,30 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(len(unnamed), 1)
                 self.assertNotIn("eval_name", unnamed[0])
 
+    def test_cli_orders_numbered_repetitions_within_each_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_run(root, "without_skill", 1, 1, 6, 60, eval_id=1)
+            for run_number in (2, 10, 3):
+                self.write_run(root, "with_skill", run_number, 4, 10, 100)
+            self.write_run(root, "without_skill", 1, 1, 6, 60)
+            self.write_run(root, "tuned", 1, 3, 8, 80)
+
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), str(root)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads((root / "benchmark.json").read_text())
+            eval_runs = [run for run in result["runs"] if run["eval_id"] == 2]
+            self.assertEqual(
+                [run["run_number"] for run in eval_runs if run["configuration"] == "with_skill"],
+                [2, 3, 10],
+            )
+            self.assertEqual({run["configuration"] for run in eval_runs},
+                             {"with_skill", "without_skill", "tuned"})
+            self.assertEqual(result["run_summary"]["tuned"]["pass_rate"]["mean"], 0.75)
+
     def test_cli_reports_primary_minus_baseline_regardless_of_discovery_order(self):
         for primary, baseline in (("with_skill", "without_skill"), ("new_skill", "old_skill")):
             for baseline_first in (False, True):

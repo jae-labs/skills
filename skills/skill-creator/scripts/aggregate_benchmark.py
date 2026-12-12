@@ -244,10 +244,10 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
     results = load_run_results(benchmark_dir)
     run_summary = aggregate_results(results)
 
-    # Build runs array for benchmark.json
+    # Preserve configuration groups, with evaluations and attempts in numeric order.
     runs = []
-    for config in results:
-        for result in results[config]:
+    for config, config_runs in results.items():
+        for result in sorted(config_runs, key=lambda run: (run["eval_id"], run["run_number"])):
             run = {
                 "eval_id": result["eval_id"],
                 "configuration": config,
