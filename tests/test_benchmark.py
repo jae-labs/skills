@@ -57,6 +57,32 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertIn("| Pass Rate | 75% ± 35% | 25% ± 0% | +0.50 |",
                               (root / "benchmark.md").read_text())
 
+    def test_version_comparison_keeps_the_labels_and_signed_tradeoffs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_run(root, "new_skill", 1, passed=2, time=18, tokens=80)
+            self.write_run(root, "old_skill", 1, passed=3, time=10, tokens=100)
+
+            subprocess.run(
+                [sys.executable, str(SCRIPT), str(root)],
+                capture_output=True, text=True, check=True,
+            )
+
+            result = json.loads((root / "benchmark.json").read_text())
+            self.assertEqual(
+                {run["configuration"]: run["result"]["pass_rate"] for run in result["runs"]},
+                {"new_skill": 0.5, "old_skill": 0.75},
+            )
+            self.assertEqual(result["run_summary"]["delta"], {
+                "pass_rate": "-0.25", "time_seconds": "+8.0", "tokens": "-20",
+            })
+
+            report = (root / "benchmark.md").read_text()
+            self.assertIn("| Metric | New Skill | Old Skill | Delta |", report)
+            self.assertIn("| Pass Rate | 50% ± 0% | 75% ± 0% | -0.25 |", report)
+            self.assertIn("| Time | 18.0s ± 0.0s | 10.0s ± 0.0s | +8.0s |", report)
+            self.assertIn("| Tokens | 80 ± 0 | 100 ± 0 | -20 |", report)
+
     def test_incomplete_run_is_not_included_in_reported_results(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
