@@ -59,6 +59,30 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertIn("**Evals**: 2 (2 runs each per configuration)", markdown)
                 self.assertIn("| Pass Rate | 75% ± 35% | 25% ± 0% | +0.50 |", markdown)
 
+    def test_cli_reports_primary_minus_baseline_regardless_of_discovery_order(self):
+        for primary, baseline in (("with_skill", "without_skill"), ("new_skill", "old_skill")):
+            for baseline_first in (False, True):
+                with self.subTest(primary=primary, baseline_first=baseline_first), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    primary_eval, baseline_eval = (2, 1) if baseline_first else (1, 2)
+                    self.write_run(root, primary, 1, 4, 12, 120, eval_id=primary_eval)
+                    self.write_run(root, baseline, 1, 1, 6, 60, eval_id=baseline_eval)
+
+                    completed = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(root)],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(completed.returncode, 0, completed.stderr)
+                    result = json.loads((root / "benchmark.json").read_text())
+                    self.assertEqual(result["run_summary"]["delta"], {
+                        "pass_rate": "+0.75", "time_seconds": "+6.0", "tokens": "+60",
+                    })
+                    markdown = (root / "benchmark.md").read_text()
+                    primary_label = primary.replace("_", " ").title()
+                    baseline_label = baseline.replace("_", " ").title()
+                    self.assertIn(f"| Metric | {primary_label} | {baseline_label} | Delta |", markdown)
+                    self.assertIn("| Pass Rate | 100% ± 0% | 25% ± 0% | +0.75 |", markdown)
+
     def test_cli_reports_no_common_run_count_for_uneven_or_missing_pairs(self):
         cases = [
             ("uneven", [(2, "with_skill", 1), (2, "with_skill", 2), (2, "without_skill", 1)]),
