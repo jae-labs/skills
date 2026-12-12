@@ -293,7 +293,7 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
   - `runs_per_configuration`: Number of completed runs per evaluation and configuration when every pair has the same count (e.g. 3); `null` when counts vary or a pair is missing, and `0` when no runs were loaded.
 - `runs[]`: Individual run results
   - `eval_id`: Numeric eval identifier
-  - `eval_name`: Human-readable eval name (used as section header in the viewer)
+  - `eval_name`: Human-readable eval name from evaluation metadata. If omitted, the viewer uses the numeric evaluation ID as the section header.
   - `configuration`: Must be `"with_skill"` or `"without_skill"` (the viewer uses this exact string for grouping and color coding)
   - `run_number`: Integer run number (1, 2, 3...)
   - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens`, `errors`

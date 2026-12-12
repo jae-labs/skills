@@ -86,10 +86,13 @@ def load_run_results(benchmark_dir: Path) -> dict:
 
     for eval_idx, eval_dir in enumerate(sorted(search_dir.glob("eval-*"))):
         metadata_path = eval_dir / "eval_metadata.json"
+        eval_name = None
         if metadata_path.exists():
             try:
                 with open(metadata_path) as mf:
-                    eval_id = json.load(mf).get("eval_id", eval_idx)
+                    metadata = json.load(mf)
+                    eval_id = metadata.get("eval_id", eval_idx)
+                    eval_name = metadata.get("eval_name")
             except (json.JSONDecodeError, OSError):
                 eval_id = eval_idx
         else:
@@ -133,6 +136,9 @@ def load_run_results(benchmark_dir: Path) -> dict:
                     "failed": grading.get("summary", {}).get("failed", 0),
                     "total": grading.get("summary", {}).get("total", 0),
                 }
+
+                if isinstance(eval_name, str) and eval_name.strip():
+                    result["eval_name"] = eval_name
 
                 # Read each metric independently; a reported zero is still a value.
                 timing = grading.get("timing", {})
@@ -242,7 +248,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
     runs = []
     for config in results:
         for result in results[config]:
-            runs.append({
+            run = {
                 "eval_id": result["eval_id"],
                 "configuration": config,
                 "run_number": result["run_number"],
@@ -258,7 +264,10 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
                 },
                 "expectations": result["expectations"],
                 "notes": result["notes"]
-            })
+            }
+            if "eval_name" in result:
+                run["eval_name"] = result["eval_name"]
+            runs.append(run)
 
     eval_ids = sorted({run["eval_id"] for run in runs})
     run_counts = Counter((run["eval_id"], run["configuration"]) for run in runs)
