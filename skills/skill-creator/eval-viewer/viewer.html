@@ -1214,14 +1214,19 @@
           html += "</tr></thead>";
           html += "<tbody>";
 
-          // Group by config and render with average rows
-          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          // Follow the summary's comparison order without dropping other configurations.
+          const runConfigs = new Set(evalRuns.map(r => r.configuration));
+          const configGroups = [...configs.filter(config => runConfigs.delete(config)), ...runConfigs];
+          evalRuns.sort((a, b) => a.run_number - b.run_number);
           for (let ci = 0; ci < configGroups.length; ci++) {
             const config = configGroups[ci];
             const configRuns = evalRuns.filter(r => r.configuration === config);
             if (configRuns.length === 0) continue;
 
-            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const isPrimary = config === "with_skill" || config === "new_skill";
+            const isBaseline = config === "without_skill" || config === "old_skill";
+            const rowClass = isPrimary || (!isBaseline && ci === 0)
+              ? "benchmark-row-with" : "benchmark-row-without";
             const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 
             for (const run of configRuns) {
