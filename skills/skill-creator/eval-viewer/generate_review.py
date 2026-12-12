@@ -61,19 +61,16 @@ def find_runs(workspace: Path) -> list[dict]:
     """Recursively find directories that contain an outputs/ subdirectory."""
     runs: list[dict] = []
     _find_runs_recursive(workspace, workspace, runs)
-    runs.sort(key=lambda r: (
-        r["eval_id"] if r["eval_id"] is not None else float("inf"),
-        r["id"],
-    ))
+    runs.sort(key=lambda r: (r.get("eval_id", float("inf")), r["id"]))
     return runs
 
 
 def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
-    if current.is_symlink() or not current.is_dir():
+    if not current.is_dir():
         return
 
     outputs_dir = current / "outputs"
-    if not outputs_dir.is_symlink() and outputs_dir.is_dir():
+    if outputs_dir.is_dir():
         run = build_run(root, current)
         if run:
             runs.append(run)
@@ -81,7 +78,7 @@ def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
 
     skip = {"node_modules", ".git", "__pycache__", "skill", "inputs"}
     for child in sorted(current.iterdir()):
-        if child.name not in skip:
+        if child.is_dir() and child.name not in skip:
             _find_runs_recursive(root, child, runs)
 
 
@@ -89,31 +86,23 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     """Build a run dict with prompt, outputs, and grading data."""
     prompt = ""
     eval_id = None
-    relative_run_dir = run_dir.relative_to(root)
 
-    # Inherit missing fields from the closest metadata inside the workspace.
-    for directory in (relative_run_dir, *relative_run_dir.parents):
-        candidate = root / directory / "eval_metadata.json"
-        try:
-            metadata = json.loads(candidate.read_text())
-        except (json.JSONDecodeError, OSError):
-            continue
-        if not isinstance(metadata, dict):
-            continue
-
-        candidate_prompt = metadata.get("prompt")
-        if not prompt and isinstance(candidate_prompt, str) and candidate_prompt.strip():
-            prompt = candidate_prompt
-        candidate_id = metadata.get("eval_id")
-        if eval_id is None and type(candidate_id) is int:
-            eval_id = candidate_id
-        if prompt and eval_id is not None:
-            break
+    # Try eval_metadata.json
+    for candidate in [run_dir / "eval_metadata.json", run_dir.parent / "eval_metadata.json"]:
+        if candidate.exists():
+            try:
+                metadata = json.loads(candidate.read_text())
+                prompt = metadata.get("prompt", "")
+                eval_id = metadata.get("eval_id")
+            except (json.JSONDecodeError, OSError):
+                pass
+            if prompt:
+                break
 
     # Fall back to transcript.md
     if not prompt:
         for candidate in [run_dir / "transcript.md", run_dir / "outputs" / "transcript.md"]:
-            if not candidate.is_symlink() and candidate.exists():
+            if candidate.exists():
                 try:
                     text = candidate.read_text()
                     match = re.search(r"## Eval Prompt\n\n([\s\S]*?)(?=\n##|$)", text)
@@ -127,19 +116,15 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     if not prompt:
         prompt = "(No prompt found)"
 
-    run_id = str(relative_run_dir).replace("/", "-").replace("\\", "-")
+    run_id = str(run_dir.relative_to(root)).replace("/", "-").replace("\\", "-")
 
     # Collect output files
     outputs_dir = run_dir / "outputs"
     output_files: list[dict] = []
-    if not outputs_dir.is_symlink() and outputs_dir.is_dir():
-        for f in sorted(outputs_dir.rglob("*")):
-            if f.is_symlink() or not f.is_file() or f.name in METADATA_FILES:
-                continue
-            artifact = embed_file(f)
-            if f.parent != outputs_dir:
-                artifact["relative_path"] = f.relative_to(outputs_dir).as_posix()
-            output_files.append(artifact)
+    if outputs_dir.is_dir():
+        for f in sorted(outputs_dir.iterdir()):
+            if f.is_file() and f.name not in METADATA_FILES:
+                output_files.append(embed_file(f))
 
     # Load grading if present
     grading = None

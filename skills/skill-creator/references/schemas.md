@@ -290,18 +290,16 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
   - `skill_name`: Name of the skill
   - `timestamp`: When the benchmark was run
   - `evals_run`: List of eval names or IDs
-  - `delta_unavailable_reason`: Optional; `"different_evaluation_ids"` means both compared configurations completed runs but covered different evaluation IDs.
-  - `runs_per_configuration`: Number of completed runs per evaluation and configuration when every pair has the same count (e.g. 3); `null` when counts vary or a pair is missing, and `0` when no runs were loaded.
+  - `runs_per_configuration`: Number of runs per config (e.g. 3)
 - `runs[]`: Individual run results
   - `eval_id`: Numeric eval identifier
-  - `eval_name`: Human-readable eval name from evaluation metadata. If omitted, the viewer uses the numeric evaluation ID as the section header.
+  - `eval_name`: Human-readable eval name (used as section header in the viewer)
   - `configuration`: Must be `"with_skill"` or `"without_skill"` (the viewer uses this exact string for grouping and color coding)
   - `run_number`: Integer run number (1, 2, 3...)
   - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens`, `errors`
 - `run_summary`: Statistical aggregates per configuration
   - `with_skill` / `without_skill`: Each contains `pass_rate`, `time_seconds`, `tokens` objects with `mean` and `stddev` fields
-  - A configuration without completed runs has an empty summary object; this is different from measured zeroes.
-  - `delta`: Primary minus baseline, such as `with_skill` minus `without_skill`. Values are signed strings like `"+0.50"`, `"+13.0"`, `"+1700"`. Omitted unless both compared configurations have completed runs for the same set of evaluation IDs.
+  - `delta`: Difference strings like `"+0.50"`, `"+13.0"`, `"+1700"`
 - `notes`: Freeform observations from the analyzer
 
 **Important:** The viewer reads these field names exactly. Using `config` instead of `configuration`, or putting `pass_rate` at the top level of a run instead of nested under `result`, will cause the viewer to show empty/zero values. Always reference this schema when generating benchmark.json manually.

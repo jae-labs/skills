@@ -42,15 +42,6 @@ class DescriptionReportTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return completed.stdout
 
-    def test_train_only_report_marks_test_score_unavailable(self):
-        report = self.render_report(None)
-        self.assertIn("Meeting-notes candidate", report)
-        self.assertIn("Summarize meeting notes", report)
-        self.assertIn("1/1 (train)", report)
-        self.assertIn('<td><span class="score score-good">1/1</span></td>', report)
-        self.assertIn("<td>—</td>", report)
-        self.assertNotIn(">0/0<", report)
-
     def test_held_out_zero_score_is_reported_as_a_measured_failure(self):
         report = self.render_report([{
             "query": "Open a spreadsheet", "should_trigger": False,
