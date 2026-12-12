@@ -217,7 +217,7 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
         test_total = h.get("test_total")
         description = h.get("description", "")
         train_results = h.get("train_results", h.get("results", []))
-        test_results = h.get("test_results", [])
+        test_results = h.get("test_results") or []
 
         # Create lookups for results by query
         train_by_query = {r["query"]: r for r in train_results}
@@ -251,14 +251,17 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
             return "score-bad"
 
         train_class = score_class(train_correct, train_runs)
-        test_class = score_class(test_correct, test_runs)
+        test_score = "—"
+        if test_runs:
+            test_class = score_class(test_correct, test_runs)
+            test_score = f'<span class="score {test_class}">{test_correct}/{test_runs}</span>'
 
         row_class = "best-row" if iteration == best_iter else ""
 
         html_parts.append(f"""            <tr class="{row_class}">
                 <td>{iteration}</td>
                 <td><span class="score {train_class}">{train_correct}/{train_runs}</span></td>
-                <td><span class="score {test_class}">{test_correct}/{test_runs}</span></td>
+                <td>{test_score}</td>
                 <td class="description">{html.escape(description)}</td>
 """)
 
