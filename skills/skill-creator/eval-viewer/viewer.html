@@ -779,7 +779,7 @@
         const header = document.createElement("div");
         header.className = "output-file-header";
         const nameSpan = document.createElement("span");
-        nameSpan.textContent = file.relative_path || file.name;
+        nameSpan.textContent = file.name;
         header.appendChild(nameSpan);
         const dlBtn = document.createElement("a");
         dlBtn.className = "dl-btn";
@@ -799,7 +799,7 @@
         } else if (file.type === "image") {
           const img = document.createElement("img");
           img.src = file.data_uri;
-          img.alt = file.relative_path || file.name;
+          img.alt = file.name;
           content.appendChild(img);
         } else if (file.type === "pdf") {
           const iframe = document.createElement("iframe");
@@ -939,7 +939,7 @@
         const header = document.createElement("div");
         header.className = "output-file-header";
         const nameSpan = document.createElement("span");
-        nameSpan.textContent = file.relative_path || file.name;
+        nameSpan.textContent = file.name;
         header.appendChild(nameSpan);
         const dlBtn = document.createElement("a");
         dlBtn.className = "dl-btn";
@@ -959,7 +959,7 @@
         } else if (file.type === "image") {
           const img = document.createElement("img");
           img.src = file.data_uri;
-          img.alt = file.relative_path || file.name;
+          img.alt = file.name;
           fc.appendChild(img);
         } else if (file.type === "pdf") {
           const iframe = document.createElement("iframe");
@@ -1131,10 +1131,7 @@
       if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
       if (metadata.timestamp) html += metadata.timestamp + " &mdash; ";
       if (metadata.evals_run) html += "Evals: " + metadata.evals_run.join(", ") + " &mdash; ";
-      const count = metadata.runs_per_configuration;
-      html += count === null
-        ? "Run counts vary by evaluation and configuration"
-        : (count ?? "?") + (count === 1 ? " run per configuration" : " runs per configuration");
+      html += (metadata.runs_per_configuration || "?") + " runs per configuration";
       html += "</p>";
 
       // Summary table
@@ -1191,9 +1188,6 @@
       }
 
       html += "</tbody></table>";
-      if (metadata.delta_unavailable_reason === "different_evaluation_ids") {
-        html += "<p>Delta unavailable: the compared configurations ran different evaluations.</p>";
-      }
 
       // Per-eval breakdown (if runs data available)
       const runs = data.runs || [];
@@ -1217,19 +1211,14 @@
           html += "</tr></thead>";
           html += "<tbody>";
 
-          // Follow the summary's comparison order without dropping other configurations.
-          const runConfigs = new Set(evalRuns.map(r => r.configuration));
-          const configGroups = [...configs.filter(config => runConfigs.delete(config)), ...runConfigs];
-          evalRuns.sort((a, b) => a.run_number - b.run_number);
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
           for (let ci = 0; ci < configGroups.length; ci++) {
             const config = configGroups[ci];
             const configRuns = evalRuns.filter(r => r.configuration === config);
             if (configRuns.length === 0) continue;
 
-            const isPrimary = config === "with_skill" || config === "new_skill";
-            const isBaseline = config === "without_skill" || config === "old_skill";
-            const rowClass = isPrimary || (!isBaseline && ci === 0)
-              ? "benchmark-row-with" : "benchmark-row-without";
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
             const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 
             for (const run of configRuns) {
