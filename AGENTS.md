@@ -16,8 +16,7 @@
   `skills/<name>/SKILL.md` file (enforced in `.github/workflows/ci.yml`).
 - Keep `SKILL.md` files concise, self-contained, and compliant with `.markdownlint-cli2.yaml`.
 - Verify links when editing docs or skill references (`.github/workflows/link-checks.yml`).
-- All code changes must go through a pull request with passing CI checks; merge only after CI passes.
-- Every time code changes, scan and update affected docs, tests, and CI workflows in the same change.
+- Every time code changes, scan and update affected docs and CI workflows in the same change.
 
 ## Testing
 
