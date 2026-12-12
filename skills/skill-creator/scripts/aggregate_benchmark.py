@@ -141,7 +141,9 @@ def load_run_results(benchmark_dir: Path) -> dict:
                     result["eval_name"] = eval_name
 
                 # Read each metric independently; a reported zero is still a value.
-                timing = grading.get("timing", {})
+                timing = grading.get("timing")
+                if not isinstance(timing, dict):
+                    timing = {}
                 duration = timing.get("total_duration_seconds")
                 tokens = timing.get("total_tokens")
                 timing_file = run_dir / "timing.json"
@@ -149,10 +151,11 @@ def load_run_results(benchmark_dir: Path) -> dict:
                     try:
                         with open(timing_file) as tf:
                             timing_data = json.load(tf)
-                        if duration is None:
-                            duration = timing_data.get("total_duration_seconds")
-                        if tokens is None:
-                            tokens = timing_data.get("total_tokens")
+                        if isinstance(timing_data, dict):
+                            if duration is None:
+                                duration = timing_data.get("total_duration_seconds")
+                            if tokens is None:
+                                tokens = timing_data.get("total_tokens")
                     except json.JSONDecodeError:
                         pass
 
