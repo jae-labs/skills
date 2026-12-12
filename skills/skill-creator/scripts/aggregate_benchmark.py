@@ -183,7 +183,11 @@ def aggregate_results(results: dict) -> dict:
     Returns run_summary with stats for each configuration and delta.
     """
     run_summary = {}
-    configs = list(results.keys())
+    configs = list(results)
+    for comparison in (("with_skill", "without_skill"), ("new_skill", "old_skill")):
+        if all(config in results for config in comparison):
+            configs = [*comparison, *(config for config in configs if config not in comparison)]
+            break
 
     for config in configs:
         runs = results.get(config, [])
