@@ -1191,6 +1191,9 @@
       }
 
       html += "</tbody></table>";
+      if (metadata.delta_unavailable_reason === "different_evaluation_ids") {
+        html += "<p>Delta unavailable: the compared configurations ran different evaluations.</p>";
+      }
 
       // Per-eval breakdown (if runs data available)
       const runs = data.runs || [];

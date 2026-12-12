@@ -43,6 +43,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+MISMATCH_MESSAGE = "Delta unavailable: the compared configurations ran different evaluations."
+
+
 def calculate_stats(values: list[float]) -> dict:
     """Calculate mean, stddev, min, max for a list of values."""
     if not values:
@@ -185,11 +188,11 @@ def load_run_results(benchmark_dir: Path) -> dict:
     return results
 
 
-def aggregate_results(results: dict) -> dict:
+def aggregate_results(results: dict) -> tuple[dict, str | None]:
     """
     Aggregate run results into summary statistics.
 
-    Returns run_summary with stats for each configuration and delta.
+    Return the run summary and an optional reason why delta is unavailable.
     """
     run_summary = {}
     configs = list(results)
@@ -218,12 +221,17 @@ def aggregate_results(results: dict) -> dict:
         }
 
     if len(configs) < 2:
-        return run_summary
+        return run_summary, None
 
     primary = run_summary[configs[0]]
     baseline = run_summary[configs[1]]
     if not primary or not baseline:
-        return run_summary
+        return run_summary, None
+
+    primary_evals = {run["eval_id"] for run in results[configs[0]]}
+    baseline_evals = {run["eval_id"] for run in results[configs[1]]}
+    if primary_evals != baseline_evals:
+        return run_summary, "different_evaluation_ids"
 
     delta_pass_rate = primary.get("pass_rate", {}).get("mean", 0) - baseline.get("pass_rate", {}).get("mean", 0)
     delta_time = primary.get("time_seconds", {}).get("mean", 0) - baseline.get("time_seconds", {}).get("mean", 0)
@@ -235,7 +243,7 @@ def aggregate_results(results: dict) -> dict:
         "tokens": f"{delta_tokens:+.0f}"
     }
 
-    return run_summary
+    return run_summary, None
 
 
 def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: str = "") -> dict:
@@ -243,7 +251,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
     Generate complete benchmark.json from run results.
     """
     results = load_run_results(benchmark_dir)
-    run_summary = aggregate_results(results)
+    run_summary, delta_unavailable_reason = aggregate_results(results)
 
     # Preserve configuration groups, with evaluations and attempts in numeric order.
     runs = []
@@ -294,6 +302,9 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
         "run_summary": run_summary,
         "notes": []  # To be filled by analyzer
     }
+
+    if delta_unavailable_reason is not None:
+        benchmark["metadata"]["delta_unavailable_reason"] = delta_unavailable_reason
 
     return benchmark
 
@@ -349,6 +360,9 @@ def generate_markdown(benchmark: dict) -> str:
         difference = delta.get(key)
         formatted_delta = ("—" if difference is None else difference + ("s" if suffix == "s" else ""))
         lines.append(f"| {label} | {a} | {b} | {formatted_delta} |")
+
+    if metadata.get("delta_unavailable_reason") == "different_evaluation_ids":
+        lines.extend(["", MISMATCH_MESSAGE])
 
     # Notes section
     if benchmark.get("notes"):
@@ -424,6 +438,8 @@ def main():
         value = f"{pass_rate['mean'] * 100:.1f}% pass rate" if pass_rate else "unavailable"
         print(f"  {label}: {value}")
     print(f"  Delta:         {delta.get('pass_rate', '—')}")
+    if benchmark["metadata"].get("delta_unavailable_reason") == "different_evaluation_ids":
+        print(f"  {MISMATCH_MESSAGE}")
 
 
 if __name__ == "__main__":
