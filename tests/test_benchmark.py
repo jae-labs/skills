@@ -59,6 +59,38 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertIn("**Evals**: 2 (2 runs each per configuration)", markdown)
                 self.assertIn("| Pass Rate | 75% ± 35% | 25% ± 0% | +0.50 |", markdown)
 
+    def test_cli_preserves_the_evaluation_name_for_each_repeated_run(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                runs = root / "runs" if legacy else root
+                for config in ("with_skill", "without_skill"):
+                    for run_number in (1, 2):
+                        self.write_run(runs, config, run_number, 4, 10, 100)
+                (runs / "eval-2" / "eval_metadata.json").write_text(json.dumps({
+                    "eval_id": 2,
+                    "eval_name": "Quarterly balance comparison",
+                }))
+                self.write_run(runs, "with_skill", 1, 4, 10, 100, eval_id=3)
+                (runs / "eval-3" / "eval_metadata.json").write_text(json.dumps({
+                    "eval_id": 3,
+                    "eval_name": "   ",
+                }))
+
+                completed = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(root)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                result = json.loads((root / "benchmark.json").read_text())
+                named = [run for run in result["runs"] if run["eval_id"] == 2]
+                self.assertEqual(len(named), 4)
+                for run in named:
+                    self.assertEqual(run.get("eval_name"), "Quarterly balance comparison")
+                unnamed = [run for run in result["runs"] if run["eval_id"] == 3]
+                self.assertEqual(len(unnamed), 1)
+                self.assertNotIn("eval_name", unnamed[0])
+
     def test_cli_reports_primary_minus_baseline_regardless_of_discovery_order(self):
         for primary, baseline in (("with_skill", "without_skill"), ("new_skill", "old_skill")):
             for baseline_first in (False, True):
