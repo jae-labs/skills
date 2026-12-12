@@ -34,14 +34,38 @@ def parse_skill_md(skill_path: Path) -> tuple[str, str, str]:
             # Handle YAML multiline indicators (>, |, >-, |-)
             if value in (">", "|", ">-", "|-"):
                 continuation_lines: list[str] = []
+                preserve_paragraphs = value == ">-"
                 i += 1
-                while i < len(frontmatter_lines) and (frontmatter_lines[i].startswith("  ") or frontmatter_lines[i].startswith("\t")):
-                    continuation_lines.append(frontmatter_lines[i].strip())
+                while i < len(frontmatter_lines):
+                    continuation = frontmatter_lines[i]
+                    if not (continuation.startswith(("  ", "\t")) or (
+                        preserve_paragraphs and not continuation.strip()
+                    )):
+                        break
+                    continuation_lines.append(continuation.strip())
                     i += 1
-                description = " ".join(continuation_lines)
+                if preserve_paragraphs:
+                    description = _fold_paragraphs(continuation_lines)
+                else:
+                    description = " ".join(continuation_lines)
                 continue
             else:
                 description = value.strip('"').strip("'")
         i += 1
 
     return name, description, content
+
+
+def _fold_paragraphs(lines: list[str]) -> str:
+    """Fold ordinary text lines but preserve blank paragraph separators."""
+    parts: list[str] = []
+    blank_lines = 0
+    for line in lines:
+        if line:
+            if parts:
+                parts.append("\n" * blank_lines or " ")
+            parts.append(line)
+            blank_lines = 0
+        elif parts:
+            blank_lines += 1
+    return "".join(parts)
